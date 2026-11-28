@@ -1,11 +1,12 @@
 // Dependency updates. Pull request titles decide whether a merge is released:
-// - fix(deps): security fixes, Go patch releases and the base image. Released as a patch: straight away when govulncheck
-//   finds a called vulnerability in the last release that main no longer has, otherwise when a maintainer merges the
-//   release pull request.
-// - chore(deps): other Go modules and the helm test image. Not released.
+// - fix(security): vulnerability fixes and Go patch releases, grouped into one pull request as soon as they are
+//   published. Merging it releases a patch straight away if the release pull request is a patch release.
+// - fix(deps): the base image. Released with the next release a maintainer merges.
+// - chore(deps): Go modules and the helm test image. Not released.
 // - ci(deps): GitHub Actions and CI tools. Not released.
-// Routine updates are grouped per ecosystem, weekly, at least 3 days after their release, and merge once checks pass.
-// Go minor releases wait for review.
+// Routine updates are checked daily and grouped by type. Patch and digest updates wait a day after their release,
+// others three days; all merge once checks pass, except Go minor releases and major module updates, which wait for
+// review.
 {
 	$schema: "https://docs.renovatebot.com/renovate-schema.json",
 	extends: [
@@ -27,7 +28,7 @@
 		".github/workflows/*.yml"
 	],
 	schedule: [
-		"* 0-5 * * 1"
+		"* 0-5 * * *"
 	],
 	minimumReleaseAge: "3 days",
 	labels: [
@@ -46,12 +47,15 @@
 		"gomodTidy"
 	],
 	osvVulnerabilityAlerts: true,
+	// Renovate applies these after packageRules, so they override the rules' type and group.
 	vulnerabilityAlerts: {
 		labels: [
 			"dependencies",
 			"security"
 		],
+		groupName: "dependencies with security fixes",
 		semanticCommitType: "fix",
+		semanticCommitScope: "security",
 		schedule: [
 			"at any time"
 		],
@@ -67,6 +71,15 @@
 			semanticCommitType: "chore",
 		},
 		{
+			description: "Patch and digest updates wait a day; others keep the three days above",
+			matchUpdateTypes: [
+				"patch",
+				"digest",
+				"pinDigest"
+			],
+			minimumReleaseAge: "1 day",
+		},
+		{
 			description: "Indirect requirements stay at the minimum go mod tidy selects; replace directives override vulnerable ones",
 			matchManagers: [
 				"gomod"
@@ -77,14 +90,12 @@
 			enabled: false,
 		},
 		{
-			description: "Group Go module updates",
+			description: "Group Go modules and the helm test image, neither of which is released; the Go rules below regroup the go directive",
 			matchManagers: [
-				"gomod"
+				"gomod",
+				"helm-values"
 			],
-			matchDatasources: [
-				"go"
-			],
-			groupName: "Go modules",
+			groupName: "dependencies",
 		},
 		{
 			description: "Only propose module versions compatible with the go directive",
@@ -107,19 +118,20 @@
 			rangeStrategy: "bump",
 		},
 		{
-			description: "Go patch releases (often security fixes): straight away and auto-merged, as fix(deps)",
+			description: "Go patch releases (often security fixes): straight away and auto-merged, with the security fixes",
 			matchDatasources: [
 				"golang-version"
 			],
 			matchUpdateTypes: [
 				"patch"
 			],
-			groupName: "Go",
+			groupName: "dependencies with security fixes",
 			schedule: [
 				"at any time"
 			],
 			minimumReleaseAge: null,
 			semanticCommitType: "fix",
+			semanticCommitScope: "security",
 		},
 		{
 			description: "Go minor releases: reviewed by hand, released with the next planned release",
@@ -164,13 +176,6 @@
 				"ghcr.io/steelshot/mcp-compendium"
 			],
 			enabled: false,
-		},
-		{
-			description: "The helm test image is only used by helm test",
-			matchManagers: [
-				"helm-values"
-			],
-			groupName: "helm test image",
 		},
 		{
 			description: "Major updates of Go modules usually need code changes",

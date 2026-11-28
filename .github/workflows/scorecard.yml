@@ -5,6 +5,8 @@ name: Scorecard
 on:
   push:
     branches: [ main ]
+    # Every merged release pull request updates the manifest, so a release is scored as it ships.
+    paths: [ .release-please-manifest.json ]
   schedule:
     - cron: "17 4 * * 1"
   workflow_dispatch:

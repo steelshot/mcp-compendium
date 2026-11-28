@@ -74,6 +74,8 @@ Titles follow [Conventional Commits](https://www.conventionalcommits.org/), and 
   the whole title fits a 72-character commit subject. Write it for users: `feat` and `fix` titles become changelog
   entries.
 - A scope is optional, for example `fix(oauth): refresh tokens before they expire`.
+- The `security` scope marks a vulnerability fix: once `fix(security): …` merges, a pending patch release merges itself;
+  see [releases](docs/RELEASES.md).
 - `!` after the type or scope marks a breaking change: `feat(config)!: rename the servers map to backends`.
 
 ### Description
