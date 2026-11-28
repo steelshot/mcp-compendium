@@ -103,6 +103,25 @@ func TestEndToEnd(t *testing.T) {
 		t.Fatalf("tools/list = %v\n%s", keys(tools), tools[toolSearch].Description)
 	}
 
+	expectedAnnotations := map[string]mcp.ToolAnnotations{
+		toolSearch:   {ReadOnlyHint: true, DestructiveHint: new(false), IdempotentHint: true, OpenWorldHint: new(false)},
+		toolDescribe: {ReadOnlyHint: true, DestructiveHint: new(false), IdempotentHint: true, OpenWorldHint: new(false)},
+		toolCall:     {ReadOnlyHint: false, DestructiveHint: new(true), IdempotentHint: false, OpenWorldHint: new(true)},
+	}
+	for name, tool := range tools {
+		got, want := tool.Annotations, expectedAnnotations[name]
+		if got == nil || got.DestructiveHint == nil || got.OpenWorldHint == nil {
+			t.Errorf("%s annotations = %+v, want all four hints", name, got)
+
+			continue
+		}
+
+		if got.ReadOnlyHint != want.ReadOnlyHint || *got.DestructiveHint != *want.DestructiveHint ||
+			got.IdempotentHint != want.IdempotentHint || *got.OpenWorldHint != *want.OpenWorldHint {
+			t.Errorf("%s annotations = %+v, want %+v", name, got, want)
+		}
+	}
+
 	t.Run("search", func(t *testing.T) {
 		t.Parallel()
 

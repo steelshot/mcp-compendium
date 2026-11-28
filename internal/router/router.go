@@ -129,7 +129,9 @@ func searchTool(description string) *mcp.Tool {
 		Name:        toolSearch,
 		Title:       "Search tools",
 		Description: description,
-		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, IdempotentHint: true, OpenWorldHint: new(false)},
+		Annotations: &mcp.ToolAnnotations{
+			ReadOnlyHint: true, DestructiveHint: new(false), IdempotentHint: true, OpenWorldHint: new(false),
+		},
 		InputSchema: objectSchema(map[string]any{
 			argQuery:   property(typeString, "What you want to do, in plain words or keywords."),
 			argServers: arrayProperty(property(typeString, ""), "Only search these servers."),
@@ -148,7 +150,9 @@ func describeTool() *mcp.Tool {
 		Title: "Describe tools",
 		Description: "Get the full description and JSON input schema of specific tools, which may span servers, or pass " +
 			"only server to list every tool of that server as one-line signatures.",
-		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, IdempotentHint: true, OpenWorldHint: new(false)},
+		Annotations: &mcp.ToolAnnotations{
+			ReadOnlyHint: true, DestructiveHint: new(false), IdempotentHint: true, OpenWorldHint: new(false),
+		},
 		InputSchema: objectSchema(map[string]any{
 			argTools:  tools,
 			argServer: property(typeString, "List every tool of this server instead."),
@@ -162,7 +166,9 @@ func callTool() *mcp.Tool {
 		Title: "Call a tool",
 		Description: "Call a tool on a connected MCP server. Arguments are checked against the tool's schema first; " +
 			"a mismatch returns the schema so you can fix the call in one step. Find tools with search_tools.",
-		Annotations: &mcp.ToolAnnotations{DestructiveHint: new(true), OpenWorldHint: new(true)},
+		Annotations: &mcp.ToolAnnotations{
+			ReadOnlyHint: false, DestructiveHint: new(true), IdempotentHint: false, OpenWorldHint: new(true),
+		},
 		InputSchema: objectSchema(map[string]any{
 			argServer:    property(typeString, "Server name from search_tools."),
 			argTool:      property(typeString, "Tool name on that server."),
