@@ -102,4 +102,4 @@ touches:
 - **Always**: workflows are linted with actionlint and zizmor, and every file's licence information with
   `reuse lint`.
 
-"CI Passes" and "PR title" must pass before a pull request can merge.
+"CI Passes" and "PR Title" must pass before a pull request can merge.
