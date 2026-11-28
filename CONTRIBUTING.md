@@ -74,6 +74,8 @@ Titles follow [Conventional Commits](https://www.conventionalcommits.org/), and 
   the whole title fits a 72-character commit subject. Write it for users: `feat` and `fix` titles become changelog
   entries.
 - A scope is optional, for example `fix(oauth): refresh tokens before they expire`.
+- The `security` scope marks a vulnerability fix: once `fix(security): …` merges, a pending patch release merges itself;
+  see [releases](docs/RELEASES.md).
 - `!` after the type or scope marks a breaking change: `feat(config)!: rename the servers map to backends`.
 
 ### Description
@@ -93,11 +95,11 @@ touches:
 - **Go code**: golangci-lint, tests on Linux and Windows (x86_64 and arm64) and macOS, generated code and
   `go.mod` tidiness, govulncheck, and a cross-compiled snapshot release.
 - **`Containerfile`**: the image, built from the pull request's binaries and smoke-tested.
-- **`helm/`**: chart-testing lint, helm-unittest, kubeconform schema validation, and an installation with `helm test` in a
-  kind cluster, for each `helm/ci/*-values.yaml`.
+- **`helm/`**: chart-testing lint, helm-unittest, and an installation with `helm test` in a kind cluster, which also
+  validates the manifests, for each `helm/ci/*-values.yaml`.
 - **`deploy/podman/`**: the unit declares no `network-online.target` dependency, the service Quadlet generates from it
   keeps the health check in exec form, and the example configuration validates.
 - **Always**: workflows are linted with actionlint and zizmor, and every file's licence information with
   `reuse lint`.
 
-"All checks" and "PR title" must pass before a pull request can merge.
+"CI Passes" and "PR Title" must pass before a pull request can merge.

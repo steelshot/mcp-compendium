@@ -9,12 +9,11 @@ unreleased `feat` or `fix` changes, with the next version and its [changelog](..
 the version and publishes the release, then GoReleaser attaches the binaries, and the image and Helm chart follow, all
 signed and attested.
 
-A maintainer merges the release pull request, except when a patch release fixes a vulnerability: it then merges itself
-once checks pass. The release workflow runs govulncheck on the last release's source with the Go version it was built
-with, and on `main` with its own; a vulnerability in code `mcpcd` calls that the last release has and `main` does not
-counts. That covers Go modules and Go itself. The check runs when `main` changes and daily, for advisories published
-after their fix merged, and only when a patch release pull request is open with changes to Go code or modules.
+A maintainer merges the release pull request, except for security fixes: when a `fix(security):` commit reaches `main`
+and the release pull request is a patch release, it merges itself once checks pass. If unreleased features have already
+made it a minor release, it waits for a maintainer.
 
-Renovate titles Go module security fixes, Go patch releases and base image updates `fix(deps):` and merges them once
-checks pass, so they reach the next release. Other dependency updates (`chore(deps):`, `ci(deps):`) are merged weekly
+Renovate checks for updates daily. Vulnerability fixes and Go patch releases are grouped into one `fix(security):`
+pull request as soon as they are published and merged once checks pass, which releases them as above. Base image
+updates (`fix(deps):`) reach the next release; other dependency updates (`chore(deps):`, `ci(deps):`) are merged
 without a release.

@@ -3,7 +3,7 @@ name: Pull Requests
 # Checks run only for the areas a pull request changes: code, the image, the Helm chart and the Podman unit. Workflows and
 # licence information are always checked, and changes to this workflow or .goreleaser.yaml run everything.
 #
-# "All checks" is the required status check; it passes when every job succeeded or was skipped.
+# "CI Passes" is the required status check; it passes when every job succeeded or was skipped.
 
 on:
   pull_request:
@@ -38,40 +38,46 @@ jobs:
       contents: read
       pull-requests: read # list the pull request's files
     outputs:
-      code: ${{ steps.filter.outputs.code == 'true' || steps.filter.outputs.pipeline == 'true' }}
-      image: ${{ steps.filter.outputs.image == 'true' || steps.filter.outputs.pipeline == 'true' }}
-      helm: ${{ steps.filter.outputs.helm == 'true' || steps.filter.outputs.pipeline == 'true' }}
-      podman: ${{ steps.filter.outputs.podman == 'true' || steps.filter.outputs.pipeline == 'true' }}
+      code: ${{ steps.filter.outputs.code }}
+      image: ${{ steps.filter.outputs.image }}
+      helm: ${{ steps.filter.outputs.helm }}
+      podman: ${{ steps.filter.outputs.podman }}
     steps:
       - name: Classify the changed files
         id: filter
         uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         with:
+          # Changes to the pipeline itself match every area.
           filters: |
+            pipeline: &pipeline
+              - .github/workflows/pull-requests.yml
+              - .goreleaser.yaml
+            config: &config
+              - "schema/**"
+              - "internal/config/**"
             code:
+              - *pipeline
+              - *config
               - "**/*.go"
               - go.mod
               - go.sum
               - .golangci.yaml
               - openapi.yaml
-              - "schema/**"
             image:
+              - *pipeline
               - Containerfile
               - .containerignore
             helm:
+              - *pipeline
+              - *config
               - "helm/**"
-              - "schema/**"
-              - "internal/config/**"
             podman:
+              - *pipeline
+              - *config
               - "deploy/podman/**"
-              - "schema/**"
-              - "internal/config/**"
-            pipeline:
-              - .github/workflows/pull-requests.yml
-              - .goreleaser.yaml
 
   workflows:
-    name: Workflows and licensing
+    name: Audit
     runs-on: ubuntu-26.04
     permissions:
       contents: read
@@ -111,25 +117,27 @@ jobs:
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
+      - name: Check go.mod and go.sum are tidy
+        run: go mod tidy -diff
+      - name: Check the admin API matches openapi.yaml
+        run: |
+          go generate ./...
+          git diff --exit-code
       - name: Run golangci-lint
         uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
         with:
           version: ${{ env.GOLANGCI_LINT_VERSION }}
 
   test:
-    name: Test (${{ matrix.platform }})
+    # With no matrix expression in the name, GitHub appends the runner, so a skipped job shows "Test" rather than an
+    # unexpanded expression.
+    name: Test
     needs: changes
     if: needs.changes.outputs.code == 'true'
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { platform: linux-x86_64, runner: ubuntu-26.04, race: true }
-          - { platform: linux-arm64, runner: ubuntu-26.04-arm, race: true }
-          - { platform: windows-x86_64, runner: windows-2025, race: true }
-          # The race detector does not support windows/arm64.
-          - { platform: windows-arm64, runner: windows-11-arm, race: false }
-          - { platform: macos-arm64, runner: macos-26, race: true }
+        runner: [ ubuntu-26.04, ubuntu-26.04-arm, windows-2025, windows-11-arm, macos-26 ]
     runs-on: ${{ matrix.runner }}
     permissions:
       contents: read
@@ -144,31 +152,9 @@ jobs:
           go-version-file: go.mod
       - name: Test
         env:
-          GOFLAGS: ${{ matrix.race && '-race' || '' }}
+          # The race detector does not support windows/arm64.
+          GOFLAGS: ${{ matrix.runner != 'windows-11-arm' && '-race' || '' }}
         run: go test -count=1 ./...
-
-  generated:
-    name: Generated code and modules
-    needs: changes
-    if: needs.changes.outputs.code == 'true'
-    runs-on: ubuntu-26.04
-    permissions:
-      contents: read
-    steps:
-      - name: Check out
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Set up Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: go.mod
-      - name: Check go.mod and go.sum are tidy
-        run: go mod tidy -diff
-      - name: Check the admin API matches openapi.yaml
-        run: |
-          go generate ./...
-          git diff --exit-code
 
   vulnerabilities:
     name: Vulnerabilities
@@ -261,7 +247,7 @@ jobs:
           podman logs smoke
 
   chart:
-    name: Helm chart
+    name: Chart
     needs: [ changes, binaries ]
     if: needs.changes.outputs.helm == 'true'
     runs-on: ubuntu-26.04
@@ -298,21 +284,6 @@ jobs:
           HELM_CONFIG_HOME: /tmp/helm/config
         with:
           args: helm
-      - name: Render every value set in helm/ci
-        run: |
-          set -euo pipefail
-          mkdir rendered
-          for values in helm/ci/*-values.yaml; do
-            helm template ci helm --values "$values" > "rendered/$(basename "$values")"
-          done
-      - name: Validate the rendered manifests against the Kubernetes schemas
-        uses: docker://ghcr.io/yannh/kubeconform:v0.8.0@sha256:faffaf43f95aa6425306e1ab8d6fcad72acb9049158f38e574c085ea1ec0f64e
-        with:
-          # Schemas for resources outside Kubernetes itself, such as HTTPRoute.
-          args: >-
-            -strict -summary -output pretty -schema-location default
-            -schema-location https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json
-            rendered
       - name: Download the snapshot release
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -338,7 +309,7 @@ jobs:
           ct install --charts helm --helm-extra-set-args "${image_args} --set=image.pullPolicy=Never --set=auth.allowAnonymous=true"
 
   podman:
-    name: Podman unit
+    name: Podman
     needs: changes
     if: needs.changes.outputs.podman == 'true'
     runs-on: ubuntu-26.04
@@ -376,9 +347,9 @@ jobs:
         run: go run ./cmd/mcpcd config validate deploy/podman/config.yaml
 
   all:
-    name: All checks
+    name: CI Passes
     if: always()
-    needs: [ changes, workflows, lint, test, generated, vulnerabilities, binaries, image, chart, podman ]
+    needs: [ changes, workflows, lint, test, vulnerabilities, binaries, image, chart, podman ]
     runs-on: ubuntu-26.04
     permissions: { }
     steps:
@@ -386,4 +357,4 @@ jobs:
         uses: re-actors/alls-green@b5b5b37504aa4183270bd3d855c52a67f212be35 # v1.3.0
         with:
           jobs: ${{ toJSON(needs) }}
-          allowed-skips: lint, test, generated, vulnerabilities, binaries, image, chart, podman
+          allowed-skips: lint, test, vulnerabilities, binaries, image, chart, podman

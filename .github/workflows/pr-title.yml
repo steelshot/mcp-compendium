@@ -1,4 +1,4 @@
-name: PR title
+name: PR Title
 
 # Pull request titles become the squash commit message, which release-please reads, so they must follow the
 # Conventional Commits rules in CONTRIBUTING.md.
@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   title:
-    name: PR title
+    name: PR Title
     runs-on: ubuntu-26.04
     permissions:
       pull-requests: read # read the pull request title
