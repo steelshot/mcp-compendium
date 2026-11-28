@@ -20,7 +20,7 @@ concurrency:
 
 jobs:
   analysis:
-    name: Analysis
+    name: Scorecard
     runs-on: ubuntu-26.04
     permissions:
       contents: read

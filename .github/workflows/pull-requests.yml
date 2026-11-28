@@ -3,7 +3,7 @@ name: Pull Requests
 # Checks run only for the areas a pull request changes: code, the image, the Helm chart and the Podman unit. Workflows and
 # licence information are always checked, and changes to this workflow or .goreleaser.yaml run everything.
 #
-# "All checks" is the required status check; it passes when every job succeeded or was skipped.
+# "CI Passes" is the required status check; it passes when every job succeeded or was skipped.
 
 on:
   pull_request:
@@ -77,7 +77,7 @@ jobs:
               - "deploy/podman/**"
 
   workflows:
-    name: Workflows and licensing
+    name: Audit
     runs-on: ubuntu-26.04
     permissions:
       contents: read
@@ -102,7 +102,7 @@ jobs:
           args: lint --lines
 
   lint:
-    name: Lint and generated code
+    name: Lint
     needs: changes
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-26.04
@@ -129,19 +129,15 @@ jobs:
           version: ${{ env.GOLANGCI_LINT_VERSION }}
 
   test:
-    name: Test (${{ matrix.platform }})
+    # With no matrix expression in the name, GitHub appends the runner, so a skipped job shows "Test" rather than an
+    # unexpanded expression.
+    name: Test
     needs: changes
     if: needs.changes.outputs.code == 'true'
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { platform: linux-x86_64, runner: ubuntu-26.04, race: true }
-          - { platform: linux-arm64, runner: ubuntu-26.04-arm, race: true }
-          - { platform: windows-x86_64, runner: windows-2025, race: true }
-          # The race detector does not support windows/arm64.
-          - { platform: windows-arm64, runner: windows-11-arm, race: false }
-          - { platform: macos-arm64, runner: macos-26, race: true }
+        runner: [ ubuntu-26.04, ubuntu-26.04-arm, windows-2025, windows-11-arm, macos-26 ]
     runs-on: ${{ matrix.runner }}
     permissions:
       contents: read
@@ -156,7 +152,8 @@ jobs:
           go-version-file: go.mod
       - name: Test
         env:
-          GOFLAGS: ${{ matrix.race && '-race' || '' }}
+          # The race detector does not support windows/arm64.
+          GOFLAGS: ${{ matrix.runner != 'windows-11-arm' && '-race' || '' }}
         run: go test -count=1 ./...
 
   vulnerabilities:
@@ -250,7 +247,7 @@ jobs:
           podman logs smoke
 
   chart:
-    name: Helm chart
+    name: Chart
     needs: [ changes, binaries ]
     if: needs.changes.outputs.helm == 'true'
     runs-on: ubuntu-26.04
@@ -312,7 +309,7 @@ jobs:
           ct install --charts helm --helm-extra-set-args "${image_args} --set=image.pullPolicy=Never --set=auth.allowAnonymous=true"
 
   podman:
-    name: Podman unit
+    name: Podman
     needs: changes
     if: needs.changes.outputs.podman == 'true'
     runs-on: ubuntu-26.04
@@ -350,7 +347,7 @@ jobs:
         run: go run ./cmd/mcpcd config validate deploy/podman/config.yaml
 
   all:
-    name: All checks
+    name: CI Passes
     if: always()
     needs: [ changes, workflows, lint, test, vulnerabilities, binaries, image, chart, podman ]
     runs-on: ubuntu-26.04

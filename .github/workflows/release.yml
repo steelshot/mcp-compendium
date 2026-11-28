@@ -25,7 +25,7 @@ env:
 
 jobs:
   release-please:
-    name: Release PR and release
+    name: Release Please
     runs-on: ubuntu-26.04
     # GitHub App token: pull requests created and merged with GITHUB_TOKEN do not trigger workflows, and only the App
     # may create v* tags. The environment holds the App's secrets; it records no deployment, as most runs release
@@ -210,7 +210,7 @@ jobs:
           push-to-registry: true
 
   chart:
-    name: Helm chart
+    name: Chart
     # After the image, so the chart's image tag always exists.
     needs: [ release-please, image ]
     runs-on: ubuntu-26.04
