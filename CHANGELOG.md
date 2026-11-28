@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.1](https://github.com/steelshot/mcp-compendium/compare/v0.4.0...v0.4.1) (2026-11-28)
+
+
+### Bug Fixes
+
+* **router:** declare every tool hint explicitly ([#40](https://github.com/steelshot/mcp-compendium/issues/40)) ([d2e449a](https://github.com/steelshot/mcp-compendium/commit/d2e449a648683aa17568efe7241db064a90b2996))
+
 ## [0.4.0](https://github.com/steelshot/mcp-compendium/compare/v0.3.4...v0.4.0) (2026-11-20)
 
 
