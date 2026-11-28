@@ -40,6 +40,7 @@ type Tool struct {
 	ReadOnly    bool
 	Idempotent  bool
 	Destructive bool
+	OpenWorld   bool
 	// Properties maps argument names to JSON Schema types; Required lists mandatory arguments.
 	Properties map[string]string
 	Required   []string
@@ -78,9 +79,11 @@ func AddTool(server *mcp.Server, tool *Tool) {
 	}
 
 	definition := &mcp.Tool{Name: tool.Name, Description: tool.Description, InputSchema: schema}
-	if tool.ReadOnly || tool.Idempotent || tool.Destructive {
-		destructive := tool.Destructive
-		definition.Annotations = &mcp.ToolAnnotations{ReadOnlyHint: tool.ReadOnly, IdempotentHint: tool.Idempotent, DestructiveHint: &destructive}
+	if tool.ReadOnly || tool.Idempotent || tool.Destructive || tool.OpenWorld {
+		destructive, openWorld := tool.Destructive, tool.OpenWorld
+		definition.Annotations = &mcp.ToolAnnotations{
+			ReadOnlyHint: tool.ReadOnly, IdempotentHint: tool.Idempotent, DestructiveHint: &destructive, OpenWorldHint: &openWorld,
+		}
 	}
 
 	handler := tool.Handler

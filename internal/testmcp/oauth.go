@@ -58,7 +58,7 @@ func NewAuthServer(t *testing.T) *AuthServer {
 	t.Helper()
 
 	fake := &AuthServer{codes: map[string]pendingCode{}, access: map[string]bool{}, refresh: map[string]bool{}}
-	mcpHandler := HTTPHandler(NewServer("secure", "", "", Tool{Name: "whoami"}))
+	mcpHandler := HTTPHandler(NewServer("secure", "", "", Tool{Name: "whoami", ReadOnly: true, Idempotent: true}))
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("/mcp", func(w http.ResponseWriter, r *http.Request) {
