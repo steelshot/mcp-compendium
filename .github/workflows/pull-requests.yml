@@ -277,7 +277,7 @@ jobs:
         run: install -d -m 0777 helm/tests/__snapshot__
       - name: Unit tests
         # The tag is the Helm version and the helm-unittest version.
-        uses: docker://helmunittest/helm-unittest:4.3.0-1.2.1@sha256:28ea86c3e0b07f501f0c2e9c08b9f41e240f4a4b571cb5106b36cf0f0607e989
+        uses: docker://helmunittest/helm-unittest:4.3.0-1.3.0@sha256:249be503a37d86075744687e332b4b58f09192bac994a85afc24cd9abd9dfebf
         env:
           # The runner's home directory is not writable by the image's user.
           HELM_CACHE_HOME: /tmp/helm/cache
