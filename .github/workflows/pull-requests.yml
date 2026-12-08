@@ -21,9 +21,9 @@ env:
   # renovate: datasource=github-releases depName=zizmorcore/zizmor extractVersion=^v(?<version>.+)$
   ZIZMOR_VERSION: 1.33.1
   # renovate: datasource=github-releases depName=goreleaser/goreleaser
-  GORELEASER_VERSION: v2.20.4
+  GORELEASER_VERSION: v2.20.5
   # renovate: datasource=github-releases depName=helm/helm
-  HELM_VERSION: v4.3.2
+  HELM_VERSION: v4.3.3
   # renovate: datasource=github-releases depName=helm/chart-testing extractVersion=^v(?<version>.+)$
   CHART_TESTING_VERSION: 3.15.0
   # renovate: datasource=github-releases depName=kubernetes-sigs/gateway-api
