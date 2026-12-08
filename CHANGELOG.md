@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.4.2](https://github.com/steelshot/mcp-compendium/compare/v0.4.1...v0.4.2) (2026-12-08)
+
+
+### Bug Fixes
+
+* **deps:** update docker.io/library/alpine docker tag to v3.25 ([#50](https://github.com/steelshot/mcp-compendium/issues/50)) ([e58b2fe](https://github.com/steelshot/mcp-compendium/commit/e58b2fe0a5bcc24096f4ff3fb5d651faa8260f81))
+* **security:** update go module directive to v1.27.5 ([#52](https://github.com/steelshot/mcp-compendium/issues/52)) ([2ea5a81](https://github.com/steelshot/mcp-compendium/commit/2ea5a81402c83e6a0d4eaf1a1a863748f1a151f6))
+
 ## [0.4.1](https://github.com/steelshot/mcp-compendium/compare/v0.4.0...v0.4.1) (2026-11-28)
 
 
