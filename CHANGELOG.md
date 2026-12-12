@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.3](https://github.com/steelshot/mcp-compendium/compare/v0.4.2...v0.4.3) (2026-12-12)
+
+
+### Bug Fixes
+
+* **security:** update module golang.org/x/net to v0.64.0 [security] ([#54](https://github.com/steelshot/mcp-compendium/issues/54)) ([53fb914](https://github.com/steelshot/mcp-compendium/commit/53fb914d5140accfd9669c9c740c91fef63a730d))
+
 ## [0.4.2](https://github.com/steelshot/mcp-compendium/compare/v0.4.1...v0.4.2) (2026-12-08)
 
 
