@@ -18,7 +18,7 @@ concurrency:
 
 env:
   # renovate: datasource=github-releases depName=goreleaser/goreleaser
-  GORELEASER_VERSION: v2.20.5
+  GORELEASER_VERSION: v2.20.6
   # renovate: datasource=github-releases depName=helm/helm
   HELM_VERSION: v4.3.3
   CHARTS: ghcr.io/${{ github.repository_owner }}/charts
