@@ -27,7 +27,7 @@ env:
   # renovate: datasource=github-releases depName=helm/chart-testing extractVersion=^v(?<version>.+)$
   CHART_TESTING_VERSION: 3.15.0
   # renovate: datasource=github-releases depName=kubernetes-sigs/gateway-api
-  GATEWAY_API_VERSION: v1.7.0
+  GATEWAY_API_VERSION: v1.7.1
   CI_VERSION: 0.0.0-ci
 
 jobs:
