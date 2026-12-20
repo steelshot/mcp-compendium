@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.4](https://github.com/steelshot/mcp-compendium/compare/v0.4.3...v0.4.4) (2026-12-19)
+
+
+### Bug Fixes
+
+* **deps:** update docker.io/library/alpine:3.25 docker digest to deacde4 ([#62](https://github.com/steelshot/mcp-compendium/issues/62)) ([3485770](https://github.com/steelshot/mcp-compendium/commit/34857706338a6afb13f6850f25bd7b196ee6b15d))
+
 ## [0.4.3](https://github.com/steelshot/mcp-compendium/compare/v0.4.2...v0.4.3) (2026-12-12)
 
 
