@@ -5,7 +5,7 @@ name: PR Title
 
 on:
   pull_request:
-    types: [ opened, edited, synchronize, reopened, labeled, unlabeled ]
+    types: [ opened, edited, synchronize, reopened ]
 
 # Deny by default; each job grants only what it needs.
 permissions: { }
@@ -18,6 +18,7 @@ jobs:
   title:
     name: PR Title
     runs-on: ubuntu-26.04
+    timeout-minutes: 5
     permissions:
       pull-requests: read # read the pull request title
     steps:
@@ -37,10 +38,10 @@ jobs:
             build
             ci
             chore
-          # Lower-case start, no trailing full stop, at most 64 characters.
-          subjectPattern: ^(?![A-Z])(?!.*\.$).{1,64}$
-          # Renovate titles can exceed the length limit.
-          ignoreLabels: dependencies
+          # Renovate is exempt only from the length limit.
+          subjectPattern: >-
+            ${{ github.event.pull_request.user.login == 'renovate[bot]'
+            && '^(?![A-Z])(?!.*\.$).+$' || '^(?![A-Z])(?!.*\.$).{1,64}$' }}
           subjectPatternError: >-
-            The description "{subject}" in "{title}" must start with a lower-case letter, must not end with a full stop,
-            and must be at most 64 characters; see CONTRIBUTING.md.
+            The description "{subject}" in "{title}" must not start with an uppercase letter or end with a full stop.
+            Except for Renovate, it must be at most 64 characters; see CONTRIBUTING.md.

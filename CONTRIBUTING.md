@@ -70,12 +70,11 @@ Titles follow [Conventional Commits](https://www.conventionalcommits.org/), and 
 | `revert`                                           | Reverting an earlier change                    | in the next release |
 | `docs`, `refactor`, `test`, `build`, `ci`, `chore` | Everything that does not change what users run | none                |
 
-- The description starts with a lower-case letter, does not end with a full stop, and is at most 64 characters, so
-  the whole title fits a 72-character commit subject. Write it for users: `feat` and `fix` titles become changelog
-  entries.
+- The description starts with a lower-case letter, does not end with a full stop, and is at most 64 characters.
+  Renovate is exempt only from the length limit. Write it for users: `feat` and `fix` titles become changelog entries.
 - A scope is optional, for example `fix(oauth): refresh tokens before they expire`.
-- The `security` scope marks a vulnerability fix: once `fix(security): …` merges, a pending patch release merges itself;
-  see [releases](docs/RELEASES.md).
+- The `security` scope marks a vulnerability fix: a pending release with that fix in its changelog merges itself
+  if it is the next patch of the latest published release; see [releases](docs/RELEASES.md).
 - `!` after the type or scope marks a breaking change: `feat(config)!: rename the servers map to backends`.
 
 ### Description
