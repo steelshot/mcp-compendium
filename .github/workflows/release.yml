@@ -1,9 +1,8 @@
 name: Release
 
-# release-please maintains a release pull request for unreleased feat and fix changes. Merging it tags and publishes
-# the release; this workflow then adds the binaries, image and Helm chart, all signed and attested. When a
-# fix(security) commit reaches main and the release pull request is a patch release, it merges itself once checks
-# pass; otherwise it waits for a maintainer.
+# release-please tags the merged release pull request and creates a draft. Publish it only after the signed and
+# attested binaries, image and Helm chart are ready. A release pull request with a security fix auto-merges once
+# checks pass if its version is a patch of the latest published release.
 
 on:
   push:
@@ -26,7 +25,9 @@ env:
 jobs:
   release-please:
     name: Release Please
+    if: github.repository == 'steelshot/mcp-compendium'
     runs-on: ubuntu-26.04
+    timeout-minutes: 5
     # GitHub App token: pull requests created and merged with GITHUB_TOKEN do not trigger workflows, and only the App
     # may create v* tags. The environment holds the App's secrets; it records no deployment, as most runs release
     # nothing.
@@ -37,6 +38,8 @@ jobs:
       contents: read
     outputs:
       created: ${{ steps.release.outputs.release_created }}
+      id: ${{ steps.release.outputs.id }}
+      sha: ${{ steps.release.outputs.sha }}
       tag: ${{ steps.release.outputs.tag_name }}
       version: ${{ steps.release.outputs.version }}
       major: ${{ steps.release.outputs.major }}
@@ -59,40 +62,62 @@ jobs:
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
       - name: Merge a patch release that fixes a vulnerability
-        if: startsWith(github.event.head_commit.message, 'fix(security)') && !steps.release.outputs.release_created
+        if: steps.release.outputs.release_created != 'true'
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
+          APP_SLUG: ${{ steps.app.outputs.app-slug }}
+          LATEST_RELEASE_QUERY: |
+            query($owner: String!, $name: String!) {
+              repository(owner: $owner, name: $name) { latestRelease { tagName } }
+            }
         run: |
           set -euo pipefail
-          # release-please's own output is empty when the pull request is unchanged, so look it up by its label.
-          pr="$(gh pr list --repo "$GITHUB_REPOSITORY" --state open --label "autorelease: pending" \
-            --json number,title --jq 'first // empty')"
+          # A queued push can be replaced, and release-please emits no PR output when the PR is unchanged.
+          prs="$(gh pr list --repo "$GITHUB_REPOSITORY" --state open --base main --head release-please--branches--main \
+            --label "autorelease: pending" --json number,title,body,headRefOid,author,isCrossRepository,autoMergeRequest)"
+          pr="$(jq -c --arg app "app/$APP_SLUG" \
+            'map(select(.author.login == $app and (.isCrossRepository | not))) | first // empty' <<< "$prs")"
           if [ -z "$pr" ]; then
             echo "No release pull request is open."
             exit 0
           fi
+          security_fix="$(jq '.body | split("\n### ") |
+            any(startswith("Bug Fixes\n") and test("(?m)^\\* \\*\\*security:\\*\\* "))' <<< "$pr")"
+          if [ "$security_fix" != true ]; then
+            echo "The release pull request has no security fixes."
+            exit 0
+          fi
           number="$(jq -r .number <<< "$pr")"
-          next="$(jq -r .title <<< "$pr")"
-          next="${next##* }"
-          last="$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName 2>/dev/null || true)"
-          current="${last#v}"
-          if [ -z "$last" ] || [ "${next%.*}" != "${current%.*}" ]; then
+          head="$(jq -r .headRefOid <<< "$pr")"
+          next="$(jq -r '.title | ltrimstr("chore: release ")' <<< "$pr")"
+          last="$(gh api graphql -f query="$LATEST_RELEASE_QUERY" \
+            -f owner="${GITHUB_REPOSITORY%/*}" -f name="${GITHUB_REPOSITORY#*/}" \
+            --jq '.data.repository.latestRelease.tagName // empty')"
+          if [[ ! "$last" =~ ^v([0-9]+\.[0-9]+)\.([0-9]+)$ ]] ||
+             [[ "$next" != "${BASH_REMATCH[1]}.$((10#${BASH_REMATCH[2]} + 1))" ]]; then
             echo "Release ${next} after ${last:-nothing} is not a patch release; it waits for a maintainer."
             exit 0
           fi
+          if [[ "$(jq -r '.autoMergeRequest != null' <<< "$pr")" == true ]]; then
+            echo "Auto-merge is already enabled for release $next."
+            exit 0
+          fi
           echo "Release ${next} fixes a vulnerability; merging #${number} once checks pass."
-          gh pr merge "$number" --repo "$GITHUB_REPOSITORY" --auto --squash
+          gh pr merge "$number" --repo "$GITHUB_REPOSITORY" --match-head-commit "$head" --auto --squash
 
   binaries:
     name: Binaries
     needs: release-please
     if: needs.release-please.outputs.created == 'true'
     runs-on: ubuntu-26.04
+    timeout-minutes: 10
     permissions:
       contents: write # upload release assets
       id-token: write # OIDC token for Sigstore signing and attestations
       attestations: write # store attestations
     env:
+      RELEASE_ID: ${{ needs.release-please.outputs.id }}
+      RELEASE_SHA: ${{ needs.release-please.outputs.sha }}
       TAG: ${{ needs.release-please.outputs.tag }}
       VERSION: ${{ needs.release-please.outputs.version }}
     steps:
@@ -102,6 +127,20 @@ jobs:
           ref: ${{ needs.release-please.outputs.tag }}
           fetch-depth: 0
           persist-credentials: false
+      - name: Verify the release draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          draft="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json databaseId,isDraft,name,targetCommitish)"
+          # GoReleaser finds drafts by release name, not by tag.
+          if [[ "$(git rev-parse HEAD)" != "$RELEASE_SHA" ]] ||
+             ! jq -e --arg id "$RELEASE_ID" --arg tag "$TAG" --arg sha "$RELEASE_SHA" \
+               '.isDraft and (.databaseId | tostring) == $id and .name == $tag and .targetCommitish == $sha' \
+               <<< "$draft" > /dev/null; then
+            echo "::error::Expected the release-please draft named $TAG at commit $RELEASE_SHA."
+            exit 1
+          fi
       - name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
@@ -124,30 +163,50 @@ jobs:
           subject-path: |
             dist/*.tar.xz
             dist/*.zip
-      - name: Add the provenance bundle to the release
+      - name: Add the provenance bundle and verify the draft assets
         env:
           GH_TOKEN: ${{ github.token }}
           BUNDLE: ${{ steps.provenance.outputs.bundle-path }}
         run: |
-          cp "$BUNDLE" "$RUNNER_TEMP/mcp-compendium-${VERSION}.intoto.jsonl"
-          gh release upload "$TAG" "$RUNNER_TEMP/mcp-compendium-${VERSION}.intoto.jsonl" --repo "$GITHUB_REPOSITORY"
+          set -euo pipefail
+          bundle="$RUNNER_TEMP/mcp-compendium-${VERSION}.intoto.jsonl"
+          cp "$BUNDLE" "$bundle"
+          gh release upload "$TAG" "$bundle" --repo "$GITHUB_REPOSITORY" --clobber
+          uploaded="$(gh api "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID" \
+            --jq '.assets[] | select(.state == "uploaded") | .name')"
+          for file in dist/*.tar.xz dist/*.zip dist/checksums.txt dist/checksums.txt.sigstore.json "$bundle"; do
+            if ! grep -Fxq -- "${file##*/}" <<< "$uploaded"; then
+              echo "::error::Missing ${file##*/} on the release-please draft $TAG."
+              exit 1
+            fi
+          done
+      - name: Stage the Linux archives for the image build
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: image-binaries
+          path: |
+            dist/mcp-compendium-${{ env.VERSION }}-linux-*.tar.xz
+            dist/checksums.txt
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 30
 
   image:
     name: Image
     needs: [ release-please, binaries ]
     runs-on: ubuntu-26.04
+    timeout-minutes: 10
     permissions:
       contents: read
       packages: write # push images to GHCR
       id-token: write # OIDC token for Sigstore signing and attestations
       attestations: write # store attestations
+    outputs:
+      digest: ${{ steps.push.outputs.digest }}
     env:
+      RELEASE_SHA: ${{ needs.release-please.outputs.sha }}
+      TAG: ${{ needs.release-please.outputs.tag }}
       VERSION: ${{ needs.release-please.outputs.version }}
-      TAGS: >-
-        ${{ needs.release-please.outputs.version }}
-        ${{ needs.release-please.outputs.major }}.${{ needs.release-please.outputs.minor }}
-        ${{ needs.release-please.outputs.major }}
-        latest
       REPOSITORY: ghcr.io/${{ github.repository }}/distroless
     steps:
       - name: Check out
@@ -155,29 +214,38 @@ jobs:
         with:
           ref: ${{ needs.release-please.outputs.tag }}
           persist-credentials: false
+      - name: Download the staged Linux archives
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: image-binaries
+          path: ${{ runner.temp }}/releases/${{ env.TAG }}
       - name: Enable arm64 emulation
         run: sudo apt-get update -qq && sudo apt-get install -y -qq qemu-user-binfmt
-      - name: Build from the published release
+      - name: Build from the staged Linux archives
         run: |
-          podman build --format oci --pull=always --platform linux/amd64,linux/arm64 \
-            --manifest "$REPOSITORY:build" --build-arg "VERSION=${VERSION}" \
+          set -euo pipefail
+          python3 -m http.server 8000 --bind 127.0.0.1 --directory "$RUNNER_TEMP/releases" &
+          server=$!
+          trap 'kill "$server"' EXIT
+          releases=http://127.0.0.1:8000
+          curl --fail --silent --show-error --retry 5 --retry-connrefused --output /dev/null "$releases/$TAG/checksums.txt"
+          podman build --format oci --pull=always --network host --platform linux/amd64,linux/arm64 \
+            --manifest "$REPOSITORY:build" --build-arg "VERSION=${VERSION}" --build-arg "RELEASES=$releases" \
             --annotation "org.opencontainers.image.source=https://github.com/${GITHUB_REPOSITORY}" \
-            --annotation "org.opencontainers.image.revision=${GITHUB_SHA}" \
+            --annotation "org.opencontainers.image.revision=${RELEASE_SHA}" \
             --annotation "org.opencontainers.image.licenses=AGPL-3.0-only" .
       - name: Smoke test
         run: |
           podman run --rm --platform linux/amd64 "$REPOSITORY:build" version
           podman run --rm --platform linux/arm64 "$REPOSITORY:build" version
-      - name: Push
+      - name: Push the versioned image
         id: push
         env:
           REGISTRY_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           echo "$REGISTRY_TOKEN" | podman login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
-          for tag in $TAGS; do
-            podman manifest push --all --format oci --digestfile "$RUNNER_TEMP/digest" "$REPOSITORY:build" "docker://$REPOSITORY:$tag"
-          done
+          podman manifest push --all --format oci --digestfile "$RUNNER_TEMP/digest" "$REPOSITORY:build" "docker://$REPOSITORY:$VERSION"
           echo "digest=$(cat "$RUNNER_TEMP/digest")" >> "$GITHUB_OUTPUT"
       - name: Install cosign
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
@@ -214,6 +282,7 @@ jobs:
     # After the image, so the chart's image tag always exists.
     needs: [ release-please, image ]
     runs-on: ubuntu-26.04
+    timeout-minutes: 5
     permissions:
       contents: read
       packages: write # push the chart to GHCR
@@ -256,3 +325,73 @@ jobs:
           subject-name: ${{ env.CHARTS }}/mcp-compendium
           subject-digest: ${{ steps.push.outputs.digest }}
           push-to-registry: true
+
+  publish:
+    name: Publish
+    needs: [ release-please, binaries, image, chart ]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    env:
+      RELEASE_ID: ${{ needs.release-please.outputs.id }}
+      RELEASE_SHA: ${{ needs.release-please.outputs.sha }}
+      TAG: ${{ needs.release-please.outputs.tag }}
+      VERSION: ${{ needs.release-please.outputs.version }}
+    steps:
+      - name: Verify and publish the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          release="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json databaseId,isDraft,targetCommitish,assets)"
+          tag_sha="$(gh api "repos/$GITHUB_REPOSITORY/commits/tags/$TAG" --jq .sha)"
+          if [[ "$tag_sha" != "$RELEASE_SHA" ]] ||
+             ! jq -e --arg id "$RELEASE_ID" --arg sha "$RELEASE_SHA" --arg bundle "mcp-compendium-${VERSION}.intoto.jsonl" \
+               '(.databaseId | tostring) == $id and .targetCommitish == $sha and
+                 (.assets | any(.name == $bundle and .state == "uploaded"))' <<< "$release" > /dev/null; then
+            echo "::error::Expected the release-please release $TAG at commit $RELEASE_SHA with its provenance bundle."
+            exit 1
+          fi
+          if [[ "$(jq -r .isDraft <<< "$release")" == false ]]; then
+            echo "Release $TAG is already published."
+            exit 0
+          fi
+          # Re-running an older draft must not displace a newer release.
+          last="$(gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --exclude-pre-releases --limit 1 \
+            --json tagName --jq '.[0].tagName // empty')"
+          latest=true
+          if [[ -n "$last" && "$(printf '%s\n' "$last" "$TAG" | sort -V | tail -n 1)" != "$TAG" ]]; then
+            latest=false
+          fi
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest="$latest"
+
+  promote-image:
+    name: Promote image tags
+    needs: [ release-please, image, publish ]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      packages: write
+    env:
+      DIGEST: ${{ needs.image.outputs.digest }}
+      MAJOR: ${{ needs.release-please.outputs.major }}
+      MINOR: ${{ needs.release-please.outputs.minor }}
+      TAG: ${{ needs.release-please.outputs.tag }}
+      REPOSITORY: ghcr.io/${{ github.repository }}/distroless
+    steps:
+      - name: Promote the signed image after publication
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          latest="$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)"
+          if [[ "$TAG" != "$latest" ]]; then
+            echo "Release $TAG is not the latest published release; keeping the existing image aliases."
+            exit 0
+          fi
+          docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<< "$GH_TOKEN"
+          # Copy the signed multi-architecture index by digest, without rebuilding it.
+          docker buildx imagetools create --tag "$REPOSITORY:$MAJOR.$MINOR" --tag "$REPOSITORY:$MAJOR" \
+            --tag "$REPOSITORY:latest" "$REPOSITORY@$DIGEST"

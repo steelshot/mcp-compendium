@@ -21,7 +21,9 @@ concurrency:
 jobs:
   analysis:
     name: Scorecard
+    if: github.repository == 'steelshot/mcp-compendium'
     runs-on: ubuntu-26.04
+    timeout-minutes: 5
     permissions:
       contents: read
       security-events: write # upload SARIF to code scanning

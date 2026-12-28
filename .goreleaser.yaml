@@ -1,4 +1,4 @@
-# Release binaries, archives and signed checksums, uploaded to the GitHub release created by release-please.
+# Release binaries, archives and signed checksums, uploaded to the GitHub draft created by release-please.
 # Pull requests build a snapshot (version 0.0.0-ci).
 version: 2
 
@@ -64,5 +64,9 @@ changelog:
   disable: true
 
 release:
-  # The release and its notes come from release-please.
+  # Match release-please's draft by name and leave both its notes and draft status intact.
+  draft: true
+  use_existing_draft: true
   mode: keep-existing
+  # A retry may find assets that an earlier attempt already uploaded.
+  replace_existing_artifacts: true
